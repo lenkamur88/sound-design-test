@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
     <title>Основы звукового дизайна — КТ1</title>
     <style>
-        * { box-sizing: border-box; }
+        * {
+            box-sizing: border-box;
+        }
         body {
             background: #0a2a1a;
             font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -332,16 +334,21 @@
     // Глобальные переменные
     // --------------------------------------------------------------
     let currentQuestions = [];
-    let timeLeft = 35 * 60;
+    let timeLeft = 35 * 60; // 35 минут
     let timerInterval = null;
     let startTime = Date.now();
-    let questionStartTimes = [];
-    let questionEndTimes = [];
+    let questionStartTimes = []; // время начала ответа на каждый вопрос (мс с начала теста)
+    let questionEndTimes = [];    // время окончания (первое изменение)
     let tabSwitched = false;
     let testActive = true;
     let finished = false;
+
+    // Хранилище для прогресса
     const STORAGE_KEY = "soundDesignProgress";
 
+    // --------------------------------------------------------------
+    // Вспомогательные функции
+    // --------------------------------------------------------------
     function shuffleArray(arr) {
         for (let i = arr.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
@@ -350,6 +357,7 @@
         return arr;
     }
 
+    // Подготовка вопросов: перемешивание порядка и вариантов
     function prepareQuestions() {
         let prepared = JSON.parse(JSON.stringify(QUESTION_BANK));
         prepared = shuffleArray(prepared);
@@ -362,6 +370,7 @@
         return prepared;
     }
 
+    // Сохранение ответов и прогресса
     function saveProgress() {
         if (finished) return;
         const answers = [];
@@ -420,11 +429,11 @@
             const ans = answers[i];
             if (!ans) continue;
             if (type === 'single' && typeof ans === 'string') {
-                const radio = card.querySelector(`input[value="${ans.replace(/[\\"']/g, '\\$&')}"]`);
+                const radio = card.querySelector(`input[value="${escapeHtmlForSelector(ans)}"]`);
                 if (radio) radio.checked = true;
             } else if (type === 'multiple' && Array.isArray(ans)) {
                 ans.forEach(val => {
-                    const cb = card.querySelector(`input[value="${val.replace(/[\\"']/g, '\\$&')}"]`);
+                    const cb = card.querySelector(`input[value="${escapeHtmlForSelector(val)}"]`);
                     if (cb) cb.checked = true;
                 });
             } else if (type === 'ordering' && Array.isArray(ans)) {
@@ -453,6 +462,11 @@
         });
     }
 
+    function escapeHtmlForSelector(str) {
+        return str.replace(/[\\"']/g, '\\$&');
+    }
+
+    // Отрисовка вопросов
     function renderQuestions() {
         const container = document.getElementById('questionsContainer');
         container.innerHTML = '';
@@ -507,20 +521,24 @@
                 });
             }
         });
+        // Инициализация времени на каждый вопрос (если ещё не инициализированы)
         if (questionStartTimes.length !== currentQuestions.length) {
             const now = Date.now() - startTime;
             questionStartTimes = new Array(currentQuestions.length).fill(null);
             questionEndTimes = new Array(currentQuestions.length).fill(null);
+            // Засекаем время начала для всех вопросов (пока без ответа)
             for (let i = 0; i < currentQuestions.length; i++) {
                 questionStartTimes[i] = now;
             }
         }
+        // Добавляем слушатели для отслеживания момента ответа
         attachAnswerListeners();
     }
 
     function attachAnswerListeners() {
         const cards = document.querySelectorAll('.question-card');
         cards.forEach((card, idx) => {
+            const type = card.getAttribute('data-type');
             const inputs = card.querySelectorAll('input, select');
             inputs.forEach(input => {
                 input.addEventListener('change', () => {
@@ -534,6 +552,7 @@
         });
     }
 
+    // Подсчёт баллов
     function calculateScore() {
         let score = 0;
         const cards = document.querySelectorAll('.question-card');
@@ -568,6 +587,7 @@
         return score;
     }
 
+    // Функция завершения теста
     function finishTest() {
         if (finished) return;
         finished = true;
@@ -580,7 +600,9 @@
         const seconds = totalTimeSec % 60;
         const totalTimeStr = `${minutes} мин ${seconds} сек`;
 
-        let maxTime = 0, maxIdx = -1;
+        // Определяем вопрос, на который потрачено больше всего времени
+        let maxTime = 0;
+        let maxIdx = -1;
         for (let i = 0; i < currentQuestions.length; i++) {
             const end = questionEndTimes[i] !== null ? questionEndTimes[i] : (Date.now() - startTime);
             const start = questionStartTimes[i] !== null ? questionStartTimes[i] : 0;
@@ -629,11 +651,13 @@
         };
         document.getElementById('closeModalBtn').onclick = () => modal.remove();
 
+        // Блокируем интерфейс
         document.querySelectorAll('.quiz-questions input, .quiz-questions select').forEach(el => el.disabled = true);
         document.getElementById('submitBtn').disabled = true;
         localStorage.removeItem(STORAGE_KEY);
     }
 
+    // Запуск таймера
     function startTimer() {
         if (timerInterval) clearInterval(timerInterval);
         const timerElement = document.getElementById('timerDisplay');
@@ -653,6 +677,7 @@
         }, 1000);
     }
 
+    // Отслеживание переключения вкладок
     function setupTabSwitchDetection() {
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
@@ -662,7 +687,9 @@
         });
     }
 
+    // Инициализация
     function init() {
+        // Восстанавливаем прогресс или создаём новый
         const restored = restoreProgress();
         if (!restored) {
             currentQuestions = prepareQuestions();
@@ -676,6 +703,7 @@
         setupTabSwitchDetection();
         testActive = true;
         finished = false;
+        // Сохраняем прогресс при изменениях
         window.addEventListener('beforeunload', () => saveProgress());
         document.getElementById('submitBtn').addEventListener('click', () => {
             if (confirm('Завершить тест? Результат будет показан.')) finishTest();
